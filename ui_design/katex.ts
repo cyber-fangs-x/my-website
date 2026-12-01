@@ -1,5 +1,7 @@
+// katex.ts — renders $...$ (inline) and $$...$$ (display) math on the page.
+
 // 1. Import the auto-render extension from node_modules
-import renderMathInElement from 'katex/dist/contrib/auto-render.mjs';
+import renderMathInElement from 'katex/contrib/auto-render';
 
 // 2. Import the styling so your math layouts don't break
 import 'katex/dist/katex.min.css';

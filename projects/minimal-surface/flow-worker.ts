@@ -12,8 +12,7 @@
 // position/index typed arrays (not the .obj text, not Vector objects —
 // Vector instances don't survive structured clone with their prototype
 // intact) copied straight out of the THREE.Mesh it built for the selected
-// object, plus which flow to run on it (see utils/worker-header.ts's
-// FlowVariant): the vendored ModifiedMeanCurvatureFlow for the bumpy sphere, or
+// object, plus which flow to run on it (FlowVariant, below): the vendored ModifiedMeanCurvatureFlow for the bumpy sphere, or
 // createPinnedBoundaryMeanCurvatureFlow() below for the tube. This worker
 // reconstructs its own Vector/Mesh/Geometry from those primitives, then
 // ping-pongs one Float32Array-backed
@@ -22,7 +21,63 @@
 // buffer to compute the next step into; each STEP_DONE hands that buffer's
 // ownership back to the main thread to render.
 import { loadClassicScriptBundleInWorker } from "../../utils/worker-lib-loader.js";
-import type { MainToWorkerMessage, StepDoneMessage, WorkerToMainMessage } from "../../utils/worker-header.js";
+import type { ReadyMessage, SetRunningMessage } from "../../utils/worker-header.js";
+
+// --- The postMessage contract with minimal-surface.ts ------------------------
+// INIT / SET_RUNNING / BUFFER_RETURN in, READY / STEP_DONE out. READY and
+// SET_RUNNING are the shared ones (utils/worker-header.ts); the rest are this
+// worker's own. minimal-surface.ts imports these as types only.
+
+/**
+ * Which curvature flow the worker runs on the object it's given:
+ * - 'modified': ModifiedMeanCurvatureFlow — cotan Laplacian frozen at the
+ *   starting shape, free boundary, mesh recentered every step (the bumpy
+ *   sphere).
+ * - 'standard-pinned': standard mean curvature flow — cotan Laplacian
+ *   rebuilt from the current shape every step, boundary vertices held fixed
+ *   so only the interior moves (the tube with pinned end rings).
+ */
+export type FlowVariant = 'modified' | 'standard-pinned';
+
+/**
+ * Sent once, right after the worker reports READY. Carries everything the
+ * worker needs to build its own gpMesh/gpGeometry/flow without re-fetching
+ * or re-parsing anything: flattened position/index data pulled straight
+ * from whichever THREE.Mesh the main thread built for the selected object
+ * (the bumpy sphere via loadStlMesh(), the tube via TubeGeometry).
+ */
+export interface InitMessage {
+    type: 'INIT';
+    /** flattened Vx3 vertex positions, used as-is (never renormalized). */
+    positionsBuffer: ArrayBuffer;
+    /** flattened Fx3 triangle corner indices. */
+    indexBuffer: ArrayBuffer;
+    vertexCount: number;
+    faceCount: number;
+    /** flow time step. */
+    h: number;
+    /** which flow to run — see {@link FlowVariant}. */
+    flow: FlowVariant;
+}
+
+/** Hands a just-displaced buffer's ownership back to the worker to reuse. */
+export interface BufferReturnMessage {
+    type: 'BUFFER_RETURN';
+    buffer: ArrayBuffer;
+}
+
+export type MainToWorkerMessage = InitMessage | SetRunningMessage | BufferReturnMessage;
+
+/** One integrate(h) step finished; buffer holds the new flattened positions. */
+export interface StepDoneMessage {
+    type: 'STEP_DONE';
+    buffer: ArrayBuffer;
+    stepIndex: number;
+    integrateTimeMs: number;
+    flattenTimeMs: number;
+}
+
+export type WorkerToMainMessage = ReadyMessage | StepDoneMessage;
 
 // Populated once bootstrap() resolves, by destructuring
 // loadClassicScriptBundleInWorker()'s returned bridge object — see

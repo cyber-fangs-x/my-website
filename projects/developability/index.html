@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <!-- Fixed 980px layout width: phones show the desktop layout scaled to fit,
+         instead of reflowing it (the site has no mobile layout). -->
+    <meta name="viewport" content="width=980">
+    <title>Fang - Graphics Developer</title>
+    <link rel="icon" type="image/x-icon" href="../../imgs/rei.png">
+
+    <!-- Google fonts!! -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lekton:ital,wght@0,400;0,700;1,400&family=Silkscreen:wght@400;700&family=Workbench&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="../../ui_design/style.css">
+    <link rel="stylesheet" href="../../ui_design/tabs.css">
+    <link rel="stylesheet" href="../../ui_design/ui.css">
+    <script type="module" src="../../ui_design/tabs.ts"></script>
+    <script type="module" src="../../ui_design/theme.ts"></script>
+    <script type="module" src="../../background.ts"></script>
+    <script type="module" src="../../ui_design/katex.ts"></script>
+    <script type="module" src="developability.ts"></script>
+
+</head>
+  <body data-theme-color="gray">
+    <!-- Background Scene -->
+    <div id="background-container"></div>
+
+    <!-- Main Content Window -->
+    <div class="main-window">
+
+      <div class="header">
+        <!-- Name Banner -->
+        <div class="banner">cyber-fang</div>
+
+        <!-- Navigation Bar -->
+        <nav class="navigation container">
+          <a href="../../index.html">home</a>
+          <a href="../../about.html">about me</a>
+          <a href="../../projects.html">projects</a>
+          <a href="../../contact.html">contact</a>
+        </nav>
+      </div>
+
+      <!-- Content Area -->
+      <div class="grid-layout">
+        <!-- Row 1 Container (Holds the 70% and 30% items) -->
+        <div class="layout-row">
+          <div class="draggable-container style-70">
+            <div class="tool-bar"><p id="developability-scene-title">Scene: sphere</p></div>
+            <div class="graphics-container" id="developability-container"></div>
+          </div>
+          <div class="draggable-container style-30">
+            <div class="tool-bar"><p>Control Panel</p></div>
+            <!-- flex-grow = number of gaps (title + items + 1), same convention
+                 as heat-method's radios. Bump it when adding an item. -->
+            <!-- Mesh: the starting mesh (wired by initializeRadioGroup() in
+                 developability.ts). Switching stops the run and resets. The
+                 crumpled paper has a boundary; boundary vertices carry no
+                 energy, as in the paper authors' code. -->
+            <div class="child-outset" style="flex-grow: 4">
+              <div class="selector-group" id="mesh-radios" role="radiogroup" aria-labelledby="mesh-title">
+                <p class="selector-group-title" id="mesh-title">Mesh</p>
+                <label><input type="radio" name="mesh" value="sphere" id="mesh-sphere" checked> Sphere</label>
+                <label><input type="radio" name="mesh" value="crumpled-paper" id="mesh-crumpled-paper"> Crumpled paper</label>
+              </div>
+            </div>
+            <!-- Run/Stop/Step/Reset — wired by initializeButton() in
+                 developability.ts, which keeps Run latched to the real running
+                 state. Run optimizes the sphere until the L-BFGS stops by itself
+                 (or Stop); Step advances exactly one iteration; Reset returns to
+                 the starting sphere. Frame Cap (wired by initializeCheckbox()):
+                 on, at most one iteration per drawn frame; off, the L-BFGS worker
+                 runs as fast as it computes. -->
+            <div class="child-outset" style="flex-grow: 4">
+              <div class="selector-group" id="optimize-controls" role="group" aria-labelledby="optimize-controls-title">
+                <p class="selector-group-title" id="optimize-controls-title">Optimize</p>
+                <div class="button-row">
+                  <button class="ui-button" id="developability-run-button">Run</button>
+                  <button class="ui-button" id="developability-stop-button">Stop</button>
+                  <button class="ui-button" id="developability-step-button">Step</button>
+                  <button class="ui-button" id="developability-reset-button">Reset</button>
+                </div>
+                <label><input type="checkbox" id="frame-cap-checkbox"> Frame Cap</label>
+              </div>
+            </div>
+            <!-- Display → Wireframe: the standard project-page toggle, wired by
+                 initializeWireframeToggle() (utils/controls-utils.ts). -->
+            <div class="child-outset" style="flex-grow: 3">
+              <div class="selector-group" id="display-options" role="group" aria-labelledby="display-options-title">
+                <p class="selector-group-title" id="display-options-title">Display</p>
+                <label><input type="checkbox" id="wireframe-checkbox"> Wireframe</label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- Row 2 Container (Holds the 100% item) -->
+        <div class="layout-row">
+          <div class="draggable-container style-100">
+            <div class="tool-bar"><p>Documentation</p></div>
+            <div class="child-outset">
+              <div class="folder-tabs">
+
+                <!-- Tab strip: one <button> per tab. Each button's onclick argument
+                    must match the id of its content panel below (e.g. 'tab-2' here
+                    pairs with id="tab-2" on the corresponding .content__inner). The
+                    first button carries class="active" so its panel shows by default
+                    before any click happens. -->
+                <div class="tabs">
+                  <button class="tab active" onclick="openTab(event, 'tab-1')">
+                    <div><span>overview</span></div>
+                  </button>
+                  <button class="tab" onclick="openTab(event, 'tab-2')">
+                    <div><span>algorithm</span></div>
+                  </button>
+                  <button class="tab" onclick="openTab(event, 'tab-3')">
+                    <div><span>controls</span></div>
+                  </button>
+                  <button class="tab" onclick="openTab(event, 'tab-4')">
+                    <div><span>resources</span></div>
+                  </button>
+                </div>
+
+                <!-- Content panels: one .content__inner per tab, in the same order as
+                    the buttons above. The "tab-N" ids just need to be unique on the
+                    page — if you embed more than one .folder-tabs widget in the same
+                    page, rename every id/onclick pair (e.g. "widget2-tab-1") so they
+                    don't clash with the first widget's ids. -->
+                <div class="content">
+                  <div class="content__inner" id="tab-1">
+                    <div class="page">
+                      <p>WIP</p>
+                    </div>
+                  </div>
+                  <div class="content__inner" id="tab-2">
+                    <div class="page">
+                      <p>WIP</p>
+                    </div>
+                  </div>
+                  <div class="content__inner" id="tab-3">
+                    <div class="page">
+                      <p>WIP</p>
+                    </div>
+                  </div>
+                  <div class="content__inner" id="tab-4">
+                    <div class="page">
+                      <p>WIP</p>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

@@ -11,6 +11,7 @@ export default defineConfig({
         projects: new URL('./projects.html', import.meta.url).pathname,
         heatMethod: new URL('./projects/heat-method/index.html', import.meta.url).pathname,
         minimalSurface: new URL('./projects/minimal-surface/index.html', import.meta.url).pathname,
+        developability: new URL('./projects/developability/index.html', import.meta.url).pathname,
       },
     },
   },

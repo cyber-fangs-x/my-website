@@ -1,28 +1,33 @@
-// TODO: Combine with ui_design/tabs.js
-// TODO: Add dragging funtionality using pseudocode below 
-const boxes = document.querySelectorAll('.draggable-container');
+// TODO: Combine with ui_design/tabs.ts
+// TODO: Add dragging funtionality using pseudocode below
+// Unfinished and not wired into any page yet. Dragging starts from a
+// container's .tool-bar (its title strip), the same handle every project
+// page's .draggable-container already has.
+const boxes = document.querySelectorAll<HTMLElement>('.draggable-container');
 
-let activeBox = null;
+let activeBox: HTMLElement | null = null;
 let isDragging = false;
 let offsetX = 0;
 let offsetY = 0;
-let placeholder = null;
+let placeholder: HTMLElement | null = null;
 
 boxes.forEach(box => {
-  box.addEventListener('mousedown', (e) => {
-    // 🟢 CHANGE: Verify the user clicked the header before proceeding
-    const dragHandle = e.target.closest('.header');
+  box.addEventListener('mousedown', (e: MouseEvent) => {
+    // 🟢 CHANGE: Verify the user clicked the tool-bar before proceeding
+    const dragHandle = e.target instanceof Element ? e.target.closest<HTMLElement>('.tool-bar') : null;
     if (!dragHandle) return; // Exit completely if they clicked the content area instead
+    const parentRow = box.parentElement;
+    if (!parentRow) return;
 
     isDragging = true;
     activeBox = box;
-    
+
     // Switch cursor styling on the specific handle being used
     dragHandle.style.cursor = 'grabbing';
     activeBox.style.zIndex = '1000';
 
     const rect = activeBox.getBoundingClientRect();
-    const parentRowRect = activeBox.parentElement.getBoundingClientRect();
+    const parentRowRect = parentRow.getBoundingClientRect();
 
     // 1. Create matching dimensions placeholder
     placeholder = document.createElement('div');
@@ -48,8 +53,8 @@ boxes.forEach(box => {
   });
 });
 
-document.addEventListener('mousemove', (e) => {
-  if (!isDragging || !activeBox) return;
+document.addEventListener('mousemove', (e: MouseEvent) => {
+  if (!isDragging || !activeBox || !activeBox.parentElement) return;
 
   const parentRowRect = activeBox.parentElement.getBoundingClientRect();
   let newX = e.clientX - parentRowRect.left - offsetX;
@@ -61,13 +66,15 @@ document.addEventListener('mousemove', (e) => {
 
 document.addEventListener('mouseup', () => {
   if (isDragging && activeBox) {
-    // 🟢 CHANGE: Reset cursor on the header specifically
-    const dragHandle = activeBox.querySelector('.header');
+    // 🟢 CHANGE: Reset cursor on the tool-bar specifically
+    const dragHandle = activeBox.querySelector<HTMLElement>('.tool-bar');
     if (dragHandle) dragHandle.style.cursor = 'grab';
-    
+
     activeBox.style.zIndex = '';
     isDragging = false;
     activeBox = null;
     placeholder = null;
   }
 });
+
+export {};

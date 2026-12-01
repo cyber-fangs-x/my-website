@@ -2,7 +2,7 @@ import * as THREE from "three/webgpu"
 import { STLLoader } from "three/addons/loaders/STLLoader.js"
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js"
 
-// asset-loader.js — turns an .obj file into the two structures a discrete-
+// asset-loader.ts — turns an .obj file into the two structures a discrete-
 // differential-geometry graphics script needs, kept index-aligned with each
 // other: a renderable THREE.Mesh, and the vendored geometry-processing-js
 // library's halfedge Mesh + Geometry (see public/lib/geometry-processing-js-
@@ -94,7 +94,7 @@ function bridgeGlobals(names: string[]): Record<string, any> {
     return bridged!;
 }
 
-let geometryProcessingLibPromise: Promise<{ Mesh: any; Geometry: any; MeshIO: any }> | null = null;
+let geometryProcessingLibPromise: Promise<{ Mesh: any; Geometry: any; MeshIO: any; Vector: any }> | null = null;
 
 /**
  * loadGeometryProcessingLib()
@@ -113,9 +113,10 @@ let geometryProcessingLibPromise: Promise<{ Mesh: any; Geometry: any; MeshIO: an
  * dependency chain is left to loadLinearAlgebraLib() (below) instead.
  *
  * @returns the vendored library's classes, read off `window` once its
- *   scripts have run.
+ *   scripts have run. `Vector` is included so a script can build its own
+ *   polygon soup `{ v: Vector[], f: number[] }`.
  */
-export function loadGeometryProcessingLib(): Promise<{ Mesh: any; Geometry: any; MeshIO: any }> {
+export function loadGeometryProcessingLib(): Promise<{ Mesh: any; Geometry: any; MeshIO: any; Vector: any }> {
     if (!geometryProcessingLibPromise) {
         geometryProcessingLibPromise = loadScriptsInOrder([
             'linear-algebra/vector.js',
@@ -127,7 +128,7 @@ export function loadGeometryProcessingLib(): Promise<{ Mesh: any; Geometry: any;
             'core/mesh.js',
             'core/geometry.js',
             'utils/meshio.js',
-        ]).then(() => bridgeGlobals(['Mesh', 'Geometry', 'MeshIO'])) as Promise<{ Mesh: any; Geometry: any; MeshIO: any }>;
+        ]).then(() => bridgeGlobals(['Mesh', 'Geometry', 'MeshIO', 'Vector'])) as Promise<{ Mesh: any; Geometry: any; MeshIO: any; Vector: any }>;
     }
     return geometryProcessingLibPromise;
 }
@@ -322,7 +323,7 @@ export async function buildGpGeometry(
  * script wants to study or compare against later.
  *
  * No material is assigned — this project's materials are always an
- * explicit TSL `*NodeMaterial` graph (see cube.js), which the calling
+ * explicit TSL `*NodeMaterial` graph (see cube.ts), which the calling
  * script builds and assigns itself; a generic loader has no business
  * guessing one.
  *
@@ -412,6 +413,37 @@ export async function loadObjAsset(filepath: string, options: LoadObjAssetOption
 }
 
 /**
+ * weldGeometry(geometry)
+ *
+ * Why: three keeps a separate copy of a vertex wherever its attributes
+ * differ, even when its position is the same: a parametric geometry's
+ * u = 0 / u = 1 seam (the uv's differ), a sphere's poles, every corner of
+ * an .stl triangle soup (the face normals differ). Anything built on
+ * halfedge connectivity would read each copy as a boundary, a slit, or a
+ * disconnected triangle. Welding merges them back into one vertex each.
+ *
+ * How: clones the geometry and deletes its uv/normal attributes, so
+ * mergeVertices() compares positions only, then lets mergeVertices()
+ * collapse the duplicates into one indexed vertex. The tolerance is three's
+ * default, 1e-4, in absolute units, so a caller with a tiny or huge model
+ * should rescale it first (as loadStlMesh() does). A tolerance larger than the
+ * model's shortest edges merges distinct vertices and leaves degenerate
+ * triangles. The result has no normals; call computeVertexNormals() if it
+ * will be rendered.
+ *
+ * @param geometry - an indexed or non-indexed THREE.BufferGeometry; not modified.
+ * @returns a new, indexed BufferGeometry with positions only.
+ */
+export function weldGeometry(geometry: any): any {
+    const soup = geometry.clone();
+    soup.deleteAttribute('uv');
+    soup.deleteAttribute('normal');
+    const welded = mergeVertices(soup);
+    soup.dispose();
+    return welded;
+}
+
+/**
  * loadStlMesh(filepath)
  *
  * Why: an .stl file is a raw triangle soup. Each triangle stores its own
@@ -426,11 +458,10 @@ export async function loadObjAsset(filepath: string, options: LoadObjAssetOption
  *
  * How:
  *   1. three's STLLoader parses the file (binary or ASCII).
- *   2. Its per-triangle normals are deleted, so mergeVertices() compares
- *      positions only and duplicates collapse into one indexed vertex. The
- *      soup is first scaled to a unit bounding sphere, so mergeVertices()'s
- *      fixed 1e-4 tolerance is relative to the model's size, whatever units
- *      it was exported in.
+ *   2. weldGeometry() collapses the duplicates into one indexed vertex. The
+ *      soup is first scaled to a unit bounding sphere, so the weld tolerance
+ *      (1e-4) is relative to the model's size, whatever units it was exported
+ *      in.
  *   3. Positions are normalized the same way Geometry's normalize() does it
  *      for loadObjAsset(): the vertex centroid moves to the origin and the
  *      farthest vertex lands at radius 1. That way an .stl and an .obj come
@@ -449,12 +480,11 @@ export async function loadStlMesh(filepath: string): Promise<any> {
     }
     const soup = new STLLoader().parse(await response.arrayBuffer());
 
-    soup.deleteAttribute('normal');
     soup.computeBoundingSphere();
     const { center, radius } = soup.boundingSphere;
     soup.translate(-center.x, -center.y, -center.z);
     soup.scale(1 / radius, 1 / radius, 1 / radius);
-    const geometry = mergeVertices(soup);
+    const geometry = weldGeometry(soup);
     soup.dispose();
 
     const position = geometry.attributes.position;

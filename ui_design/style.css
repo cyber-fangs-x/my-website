@@ -71,11 +71,14 @@ body {
   white-space: nowrap;
 }
 
+/* Banner + nav wrapper. flex-basis: 100% gives it a row of its own in
+   .main-window's wrapping flex layout, so the content below can't share it. */
 .header{
   min-width: 0px;
   position: relative;
   display: flex;
   flex-grow: 1;
+  flex-basis: 100%;
 }
 
 .container{
@@ -90,32 +93,6 @@ body {
   align-content: center;
   align-items: center;
   justify-content: center;
-}
-
-.project-container{
-  background-color: rgba(113, 113, 113, 0.8);
-  border-top: 8px solid #dfdfdf;
-  border-left: 8px solid #dfdfdf;
-  border-right: 8px solid #5a5a5a;
-  border-bottom: 8px solid #5a5a5a;
- 
-  padding: 64px 64px;
-  display: flex;
-  justify-content: space-evenly;
-  flex-wrap: wrap;
-  gap: 32px;
-  flex-basis: 100%;
-  min-width: 0;
-  min-height: 0;
-  box-sizing: border-box;
-}
-
-.project-ui{
-  color: black;
-  text-align: left;
-  flex-basis: 100%;
-  box-sizing: border-box;
-  min-width: 0;
 }
 
 .content-window {
@@ -135,6 +112,12 @@ body {
   align-items: center;
   padding: 10px;
   margin-bottom: 20px;
+}
+
+/* Nav links: page-chrome gray, no underline (was an inline style on every link). */
+.navigation a{
+  color: gray;
+  text-decoration: none;
 }
 
 
@@ -385,4 +368,13 @@ body {
 .drag-placeholder {
   visibility: hidden;
   box-sizing: border-box;
+}
+
+/* Phones and tablets (touch, no hover). The site renders at a fixed 980px
+   layout width scaled down to the screen (see the viewport meta), so a
+   phone shows it at ~40%. Only the home page's intro text is enlarged
+   there; width media queries can't target phones, since all report 980. */
+@media (hover: none) and (pointer: coarse) {
+  .intro-text { max-width: none; font-size: 36px; }
+  .intro-text .lead { font-size: 44px; }
 }

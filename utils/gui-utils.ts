@@ -67,7 +67,7 @@ export function addArcballGizmoToggle(
     return state;
 }
 
-/** The three visual-debug helpers built by debug_utils.js's debugAttachVisualHelpers(). */
+/** The three visual-debug helpers built by debug-utils.ts's debugAttachVisualHelpers(). */
 export interface DebugVisualHelpers {
     wireframe: any;
     box: any;
@@ -85,13 +85,13 @@ export interface DebugVisualHelpersToggleOptions {
  * addDebugVisualHelpersToggle(gui, helpers, options)
  *
  * Adds on/off checkboxes (grouped in a folder) for the wireframe/box/axes
- * helpers built by `debug_utils.js`'s `debugAttachVisualHelpers()`, which
+ * helpers built by `debug-utils.ts`'s `debugAttachVisualHelpers()`, which
  * leaves them invisible by default. Each checkbox just flips the matching
  * helper's `.visible`. Named with the `debug` prefix since it exists purely
  * to support that debug toolkit.
  *
  * @param gui - the panel returned by createGUI() to add this control to.
- * @param helpers - the object returned by debug_utils.js's debugAttachVisualHelpers().
+ * @param helpers - the object returned by debug-utils.ts's debugAttachVisualHelpers().
  * @returns the backing state object, in case the caller wants to read or
  *   drive it programmatically.
  */

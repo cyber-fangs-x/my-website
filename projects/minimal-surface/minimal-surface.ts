@@ -1,15 +1,11 @@
 import * as THREE from "three/webgpu"
-import {
-    Fn, float, color, vec3, vec4, mix, smoothstep, length,
-    positionLocal, positionWorld, time, output, mx_noise_float
-} from "three/tsl"
-import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js"
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
+import { Fn, float, color, vec3, mix, positionLocal, time, mx_noise_float } from "three/tsl"
 import { Engine } from "../../utils/engine-utils.js"
-import { createArcballControls, enableArcballOnFirstInteraction } from "../../utils/arcball-utils.js"
-import { initializeButton, setButtonToggled, initializeRadioGroup } from "../../utils/controls-utils.js"
-import { loadStlMesh } from "../../utils/asset-loader.js"
-import type { FlowVariant, MainToWorkerMessage, WorkerToMainMessage } from "../../utils/worker-header.js"
+import { createArcballControls } from "../../utils/arcball-utils.js"
+import { initializeButton, setButtonToggled, initializeRadioGroup, initializeWireframeToggle } from "../../utils/controls-utils.js"
+import { loadStlMesh, weldGeometry } from "../../utils/asset-loader.js"
+import { loadEnvironmentHdr } from "../../utils/staging-utils.js"
+import type { FlowVariant, MainToWorkerMessage, WorkerToMainMessage } from "./flow-worker.js"
 
 // Flow time step, shared by both objects' flows — fixed per this project's
 // scope (Run/Stop/Reset only, no time-step slider; see notes/geometric-flow-
@@ -26,19 +22,6 @@ const TUBE_HALF_LENGTH = 0.7;
 const TUBE_RADIUS = 0.3;
 const TUBE_TUBULAR_SEGMENTS = 32;
 const TUBE_RADIAL_SEGMENTS = 32;
-
-// Bright studio staging, so the see-through soap film has something to
-// reflect and refract. The floor is a step darker than the background so it
-// reads as ground, then fades into the background color toward its rim.
-const BACKGROUND_COLOR = 0x6d7582;
-const FLOOR_COLOR = 0x202327;
-// loadStlMesh() normalizes the bumpy sphere into the unit sphere, so y = -1
-// sits below both objects (the tube only spans y = ±TUBE_HALF_LENGTH).
-const FLOOR_Y = -1.0;
-// The fade is complete before the geometry ends, so orbiting never shows an edge.
-const FLOOR_RADIUS = 12.5;
-const FLOOR_FADE_START = 8;
-const FLOOR_FADE_END = 12;
 
 // Soap-film thickness range in nanometers (see createSoapFilmMaterial()).
 // The swirl is animated noise, sized to give a few bands across the tube.
@@ -69,29 +52,15 @@ interface FlowObject {
 async function init() {
     const engine = await new Engine().init('minimal-surface-container', {
         cameraPosition: [0, 0, 1.6],
-        backgroundColor: BACKGROUND_COLOR,
+        toneMapping: THREE.ACESFilmicToneMapping,
     });
     const { renderer, camera, scene } = engine;
 
-    // Lighting: an even, sunny-day look with no directional key light. The
-    // hemisphere light only adds diffuse light, so it lights the floor and
-    // the bumpy sphere. The soap film is fully transmissive, so it has almost no
-    // diffuse term. What it shows comes from the environment map below
-    // (reflections) and from the floor behind it (refraction).
-    const sky_light = new THREE.HemisphereLight(0xffffff, 0x8d8a85, 1.0);
-    scene.add(sky_light);
-
-    // Environment map, same bake as cube.ts. A clear film is almost all
-    // reflection, so it needs something in the world to reflect. The room's
-    // bright light panels give the iridescence highlights to show against.
-    // This only affects lighting; the visible background stays solid gray.
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
-    scene.environment = pmrem.fromScene(room, 0.04).texture;
-    room.dispose();
-    pmrem.dispose();
-
-    scene.add(createFloor());
+    // HDR environment (utils/staging-utils.ts), so the see-through soap film
+    // has something to reflect. The fully transmissive film has almost no
+    // diffuse term; over the black background it shows only the
+    // environment's reflections.
+    loadEnvironmentHdr(scene);
 
     // One material per object, built once and reused across radio switches
     // (only geometry is disposed on a switch), so each shader compiles once.
@@ -137,13 +106,18 @@ async function init() {
     }
     setRunning(false);
 
-    // Arcball drag-to-orbit — see CLAUDE.md's standing controls preference
-    // for why ArcballControls over OrbitControls.
+    // Arcball drag-to-orbit, always on. ArcballControls, not OrbitControls:
+    // it has no fixed up-axis, so it doesn't fight an arbitrarily oriented mesh.
     const controls = createArcballControls(camera, renderer.domElement, scene, {
         minDistance: 1.3,
         maxDistance: 8,
+        enabled: true,
     });
-    enableArcballOnFirstInteraction(renderer.domElement, controls);
+
+    // Wireframe toggle — the Control Panel's standard Display checkbox. Both
+    // materials are passed so whichever object is live follows it.
+    initializeWireframeToggle(document.getElementById('wireframe-checkbox') as HTMLInputElement | null,
+        [soapFilmMaterial, solidMaterial]);
 
     // Gives `object` its material and puts it in the scene. Once per load —
     // Reset keeps the mesh that's already there.
@@ -331,7 +305,7 @@ async function init() {
 // A closed, bumpy sphere, run under ModifiedMeanCurvatureFlow with a free
 // boundary (it has no boundary at all), which smooths the bumps away. The
 // worker builds its own halfedge mesh from flattened arrays pulled off
-// threeMesh.geometry (see utils/worker-header.ts), which is why loadStlMesh()
+// threeMesh.geometry (see flow-worker.ts's InitMessage), which is why loadStlMesh()
 // only has to return a welded THREE.Mesh.
 async function loadBumpySphere(): Promise<FlowObject> {
     const threeMesh = await loadStlMesh(BUMPY_SPHERE_PATH);
@@ -352,42 +326,15 @@ function buildTube(): FlowObject {
     const tubeGeometry = new THREE.TubeGeometry(path, TUBE_TUBULAR_SEGMENTS, TUBE_RADIUS, TUBE_RADIAL_SEGMENTS, false);
 
     // Weld the seam. TubeGeometry repeats each ring's first vertex at its end
-    // (u = 0 and u = 1: same position, different UVs), giving 17 x 17
-    // vertices. The halfedge mesh would read that repeated column as a slit —
-    // a rectangle, not an annulus — and pin the slit as boundary too. With
-    // uv/normal removed, mergeVertices() compares positions only, so the
-    // duplicates collapse: 17 x 16 = 272 vertices, two 16-vertex end rings.
-    tubeGeometry.deleteAttribute('uv');
-    tubeGeometry.deleteAttribute('normal');
-    const welded = mergeVertices(tubeGeometry);
+    // (u = 0 and u = 1: same position, different UVs). The halfedge mesh
+    // would read that repeated column as a slit — a rectangle, not an
+    // annulus — and pin the slit as boundary too. weldGeometry() collapses
+    // the duplicates, leaving two clean end rings.
+    const welded = weldGeometry(tubeGeometry);
     tubeGeometry.dispose();
     welded.computeVertexNormals();
 
     return { threeMesh: new THREE.Mesh(welded), flow: 'standard-pinned', label: 'tube', maxSteps: MAX_FLOW_STEPS };
-}
-
-// A gray ground disc under both objects. It stays opaque on purpose: WebGPU
-// transmission refracts what the opaque pass already drew, so an opaque
-// floor shows through the soap film and a transparent one wouldn't. The rim
-// fades into the background in outputNode. `output` is the fully lit floor
-// color, and mixing it toward BACKGROUND_COLOR (both in linear working space,
-// like scene.background) makes the horizon seamless at any zoom. Scene fog
-// could do the same, but it would also haze the tube when zoomed out.
-function createFloor() {
-    const geometry = new THREE.CircleGeometry(FLOOR_RADIUS, 64);
-    geometry.rotateX(-Math.PI / 2);
-
-    const material = new THREE.MeshStandardNodeMaterial({
-        color: FLOOR_COLOR,
-        roughness: 0.9,
-        metalness: 0.0,
-    });
-    const fade = smoothstep(FLOOR_FADE_START, FLOOR_FADE_END, length(positionWorld.xz));
-    material.outputNode = vec4(mix(output.rgb, color(BACKGROUND_COLOR), fade), output.a);
-
-    const floor = new THREE.Mesh(geometry, material);
-    floor.position.y = FLOOR_Y;
-    return floor;
 }
 
 // Soap-bubble film for the tube: a TSL port of a classic MeshPhysicalMaterial
@@ -431,8 +378,8 @@ function createSoapFilmMaterial() {
     // air | film | air: the base is air, and iridescenceIOR is the film. It
     // also means no refraction bending, as with a real bubble's thin shell.
     material.transmissionNode = float(1.0);
-    material.iorNode = float(1.0);
-    material.thicknessNode = float(0.1);
+    material.iorNode = float(1.33);
+    material.thicknessNode = float(0.0);
 
     // The soap-film rainbow.
     const filmThickness = Fn(() => {

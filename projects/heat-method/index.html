@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html>
 <head>
+    <meta charset="utf-8">
+    <!-- Fixed 980px layout width: phones show the desktop layout scaled to fit,
+         instead of reflowing it (the site has no mobile layout). -->
+    <meta name="viewport" content="width=980">
     <title>Fang - Graphics Developer</title>
     <link rel="icon" type="image/x-icon" href="../../imgs/rei.png">
 
@@ -12,10 +16,11 @@
     <link rel="stylesheet" href="../../ui_design/style.css">
     <link rel="stylesheet" href="../../ui_design/tabs.css">
     <link rel="stylesheet" href="../../ui_design/ui.css">
-    <script type="module" src="../../ui_design/tabs.js"></script>
-    <script type="module" src="../../background.ts" defer></script>
-    <script type="module" src="../../ui_design/katex.js"></script>
-    <script type="module" src="heat-method.ts" defer></script>
+    <script type="module" src="../../ui_design/tabs.ts"></script>
+    <script type="module" src="../../ui_design/theme.ts"></script>
+    <script type="module" src="../../background.ts"></script>
+    <script type="module" src="../../ui_design/katex.ts"></script>
+    <script type="module" src="heat-method.ts"></script>
 
 </head>
   <body data-theme-color="gray">
@@ -31,10 +36,10 @@
 
         <!-- Navigation Bar -->
         <nav class="navigation container">
-          <a href="../../index.html" style="color: gray; text-decoration: none;">home</a>
-          <a href="../../about.html" style="color: gray; text-decoration: none;">about me</a>
-          <a href="../../projects.html" style="color: gray; text-decoration: none;">projects</a>
-          <a href="../../contact.html" style="color: gray; text-decoration: none;">contact</a>
+          <a href="../../index.html">home</a>
+          <a href="../../about.html">about me</a>
+          <a href="../../projects.html">projects</a>
+          <a href="../../contact.html">contact</a>
         </nav>
       </div>
 
@@ -66,6 +71,14 @@
                 <p class="selector-group-title" id="colormap-title">Colors</p>
                 <label><input type="radio" name="colormap" value="heatedMetal" checked> Heated metal</label>
                 <label><input type="radio" name="colormap" value="viridis"> Viridis</label>
+              </div>
+            </div>
+            <!-- Display → Wireframe: the standard project-page toggle, wired by
+                 initializeWireframeToggle() (utils/controls-utils.ts). -->
+            <div class="child-outset" style="flex-grow: 3">
+              <div class="selector-group" id="display-options" role="group" aria-labelledby="display-options-title">
+                <p class="selector-group-title" id="display-options-title">Display</p>
+                <label><input type="checkbox" id="wireframe-checkbox"> Wireframe</label>
               </div>
             </div>
           </div>

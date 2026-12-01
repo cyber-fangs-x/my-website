@@ -3,10 +3,10 @@ import {
     Fn, uniform, color, float, vec3, mix,
     time, sin, positionLocal, positionWorld, normalWorld, cameraPosition
 } from "three/tsl"
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
 import { Engine } from "./utils/engine-utils.js"
 import { createArcballControls, enableArcballOnFirstInteraction } from "./utils/arcball-utils.js"
-import { debugAssert, debugPrintSceneGraph, debugPrintTSLNode } from "./utils/debug_utils.js"
+import { debugAssert, debugPrintSceneGraph, debugPrintTSLNode } from "./utils/debug-utils.js"
+import { loadEnvironmentHdr } from "./utils/staging-utils.js"
 
 // Flip these to change which Node Material the cube uses. GLASS_MODE wins if
 // both are true; both false falls back to a plain grey material.
@@ -23,10 +23,8 @@ async function init() {
 
     // Environment map — both glass (transmission/refraction) and metal
     // (reflections) need something in the world to sample, or they just
-    // read as flat black/invisible.
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    // read as flat black/invisible. The cube adds its own key/fill lights below.
+    loadEnvironmentHdr(scene);
 
     // Lighting
     const key_light = new THREE.DirectionalLight(0xffffff, 2);
@@ -50,7 +48,7 @@ async function init() {
     });
     enableArcballOnFirstInteraction(renderer.domElement, controls);
 
-    // DEBUG (see utils/debug_utils.js — DEBUG_ENABLED flag lives there)
+    // DEBUG (see utils/debug-utils.ts — DEBUG_ENABLED flag lives there)
     debugAssert(cube.geometry.attributes.position, "cube must have a position attribute");
     debugPrintSceneGraph(scene);
 
@@ -121,10 +119,10 @@ function createCubeMaterial() {
         material.emissiveNode = vec3(0, 0, 0);
     }
 
-    // --- Debug: inspect the composed node graph (see utils/debug_utils.js) ---
+    // --- Debug: inspect the composed node graph (see utils/debug-utils.ts) ---
     debugPrintTSLNode(material.colorNode);
 
     return material;
 }
 
-init();
+init().catch((err) => console.error('[cube] init() failed:', err));

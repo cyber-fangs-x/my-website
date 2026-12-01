@@ -22,6 +22,8 @@ export interface EngineOptions {
     cameraPosition?: [number, number, number];
     /** @default 0x000000 */
     backgroundColor?: number;
+    /** a three tone-mapping constant (e.g. THREE.ACESFilmicToneMapping). @default THREE.NoToneMapping */
+    toneMapping?: number;
     /**
      * Seam for a scene with its own post-processing (see
      * _createRenderPipeline() below). Both parameters and the return value
@@ -61,6 +63,7 @@ export class Engine {
             antialias = true,
             fov = 75, near = 0.1, far = 1000, cameraPosition,
             backgroundColor = 0x000000,
+            toneMapping = THREE.NoToneMapping,
             buildOutputNode,
         } = options;
 
@@ -70,7 +73,7 @@ export class Engine {
         }
         this.container = container;
 
-        await this._createRenderer(antialias);
+        await this._createRenderer(antialias, toneMapping);
         this._createCamera(fov, near, far, cameraPosition);
         this._createScene(backgroundColor);
         this._createRenderPipeline(buildOutputNode);
@@ -81,10 +84,12 @@ export class Engine {
     // Sized off the container, not the window, so multiple differently-sized
     // scenes coexist on one page. `setSize(w, h, false)` skips forcing the
     // canvas's own CSS size, since the container's CSS already controls that.
-    private async _createRenderer(antialias: boolean): Promise<void> {
+    // toneMapping is applied in RenderPipeline's output transform.
+    private async _createRenderer(antialias: boolean, toneMapping: number): Promise<void> {
         const width = this.container.clientWidth;
         const height = this.container.clientHeight;
         this.renderer = new THREE.WebGPURenderer({ antialias });
+        this.renderer.toneMapping = toneMapping;
         this.renderer.setSize(width, height, false);
         this.container.appendChild(this.renderer.domElement);
         await this.renderer.init();
@@ -109,7 +114,7 @@ export class Engine {
     // pass(scene, camera) renders this scene/camera into a texture;
     // getTextureNode('output') exposes that texture as a node other nodes
     // can chain off of. Plain pass-through unless buildOutputNode is given
-    // (background.js's bloom).
+    // (background.ts's bloom).
     private _createRenderPipeline(buildOutputNode?: EngineOptions["buildOutputNode"]): void {
         this.renderPipeline = new THREE.RenderPipeline(this.renderer);
         const scenePass = pass(this.scene, this.camera);

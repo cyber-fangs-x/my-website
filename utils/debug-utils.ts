@@ -2,7 +2,7 @@ import * as THREE from "three/webgpu"
 
 // Debug/dev-tooling toolkit — assertions, inspection, and visual debugging
 // for Object3D and TSL node workflows. Every export is `debug`-prefixed so a
-// call site stays unmistakable in a diff (see cube.js's DEBUG sections).
+// call site stays unmistakable in a diff (see cube.ts's DEBUG sections).
 // DEBUG_ENABLED is the single kill-switch: every export's first statement is
 // a guard clause that returns before any work when it's false.
 const DEBUG_ENABLED = true;
@@ -26,9 +26,9 @@ export function debugAssert(condition: unknown, message: string, ...data: unknow
     if (condition) return;
 
     if (data.length > 0) {
-        console.error("[debug_utils] assert context:", ...data);
+        console.error("[debug-utils] assert context:", ...data);
     }
-    throw new Error(`[debug_utils] ${message}`);
+    throw new Error(`[debug-utils] ${message}`);
 }
 
 /**
@@ -45,7 +45,7 @@ export function debugAssert(condition: unknown, message: string, ...data: unknow
 export function debugPrintSceneGraph(rootObject: any): void {
     if (!DEBUG_ENABLED) return;
     if (rootObject == null) {
-        console.warn("[debug_utils] debugPrintSceneGraph: rootObject is null/undefined");
+        console.warn("[debug-utils] debugPrintSceneGraph: rootObject is null/undefined");
         return;
     }
 
@@ -101,7 +101,7 @@ export interface DebugPrintTSLNodeOptions {
 export function debugPrintTSLNode(tslNode: any, options: DebugPrintTSLNodeOptions = {}): void {
     if (!DEBUG_ENABLED) return;
     if (tslNode == null) {
-        console.warn("[debug_utils] debugPrintTSLNode: tslNode is null/undefined");
+        console.warn("[debug-utils] debugPrintTSLNode: tslNode is null/undefined");
         return;
     }
 
@@ -152,7 +152,7 @@ export function debugPrintTSLNode(tslNode: any, options: DebugPrintTSLNodeOption
                 console.log(describe(node));
             }
         } catch (err) {
-            console.warn("[debug_utils] debugPrintTSLNode: failed to inspect node", err);
+            console.warn("[debug-utils] debugPrintTSLNode: failed to inspect node", err);
         }
     };
 
@@ -184,7 +184,7 @@ export interface DebugVisualHelpers {
  *
  * Builds a wireframe overlay, a bounding-box helper, and an axes helper for
  * `object3d` in one call, all initially invisible (toggled via
- * `addDebugVisualHelpersToggle()` in gui-utils.js). The wireframe/axes are
+ * `addDebugVisualHelpersToggle()` in gui-utils.ts). The wireframe/axes are
  * added as children of `object3d` so they track its transform; `BoxHelper`
  * computes its own world-space box and must sit outside that hierarchy, so
  * it's added to the parent scene instead (found by walking `.parent` up
@@ -194,7 +194,7 @@ export interface DebugVisualHelpers {
  *   Untyped (`any`): three ships no types for three/webgpu (see
  *   types/three-shims.d.ts).
  * @returns the created helpers (all initially `.visible = false`), or
- *   `null` when DEBUG_ENABLED is false. Pass this into gui-utils.js's
+ *   `null` when DEBUG_ENABLED is false. Pass this into gui-utils.ts's
  *   `addDebugVisualHelpersToggle()` to wire up on/off checkboxes on the
  *   project's shared lil-gui instance.
  */
@@ -209,7 +209,7 @@ export function debugAttachVisualHelpers(
     let scene = object3d;
     while (scene && !scene.isScene) scene = scene.parent;
     if (!scene) {
-        console.warn("[debug_utils] debugAttachVisualHelpers: no Scene ancestor found for object3d; falling back to object3d.parent");
+        console.warn("[debug-utils] debugAttachVisualHelpers: no Scene ancestor found for object3d; falling back to object3d.parent");
         scene = object3d.parent;
     }
 

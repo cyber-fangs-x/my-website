@@ -13,6 +13,7 @@
         "*.ts",
         "*.d.ts",
         "utils/**/*.ts",
+        "ui_design/**/*.ts",
         "projects/**/*.ts",
         "types/**/*.d.ts"
     ],

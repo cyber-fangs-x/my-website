@@ -173,3 +173,90 @@ export function initializeRadioGroup(
     return () => cleanups.forEach(cleanup => cleanup());
 }
 
+/**
+ * Wires a native checkbox, already written in the page's HTML, to a custom
+ * function that receives its checked state — e.g. a graphics script's
+ * wireframe toggle.
+ *
+ * Why: same HTML/script split as initializeRadioGroup. The `checked`
+ * attribute is the single source of truth for the starting state: onChange
+ * runs once at init with it, so the scene and the UI can't disagree.
+ *
+ * How: same two-part split as initializeButton —
+ *   1. Visual feedback: pointerdown/up toggles `is-pressed` on the input,
+ *      listening on its wrapping <label> when there is one.
+ *   2. Execution: listens for `change`, which fires for mouse, label, and
+ *      keyboard (Space) toggles, and passes `input.checked` through.
+ *
+ * @param input - The target `<input type="checkbox">`
+ * @param onChange - Called with the new checked state
+ * @returns A cleanup function to remove all event listeners
+ */
+export function initializeCheckbox(
+    input: HTMLInputElement | null,
+    onChange: (checked: boolean) => void
+): () => void {
+    if (!input) {
+        console.log("initializeCheckbox: input is null, no event listeners attached.");
+        return () => {};
+    }
+
+    const pressTarget = input.closest('label') ?? input;
+
+    // 1. Visual Feedback Logic (Instant touch/mouse response)
+    const handlePointerDown = () => input.classList.add('is-pressed');
+    const handlePointerUp = () => input.classList.remove('is-pressed');
+
+    // 2. Execution Logic
+    const handleChange = () => onChange(input.checked);
+
+    pressTarget.addEventListener('pointerdown', handlePointerDown);
+    pressTarget.addEventListener('pointerup', handlePointerUp);
+    pressTarget.addEventListener('pointerleave', handlePointerUp);
+    pressTarget.addEventListener('pointercancel', handlePointerUp);
+    input.addEventListener('change', handleChange);
+
+    // Starting state comes from the HTML's `checked` attribute.
+    onChange(input.checked);
+
+    return () => {
+        pressTarget.removeEventListener('pointerdown', handlePointerDown);
+        pressTarget.removeEventListener('pointerup', handlePointerUp);
+        pressTarget.removeEventListener('pointerleave', handlePointerUp);
+        pressTarget.removeEventListener('pointercancel', handlePointerUp);
+        input.removeEventListener('change', handleChange);
+    };
+}
+
+/**
+ * Wires the project pages' standard "Display → Wireframe" checkbox to a
+ * scene's mesh materials.
+ *
+ * Why: every graphics script offers the same wireframe view of its mesh,
+ * so the behavior lives here once instead of being re-typed per script.
+ * The caller lists the materials explicitly, so only the mesh it names
+ * is wireframed.
+ *
+ * How: initializeCheckbox() with a handler that sets `wireframe` on every
+ * material passed in. `needsUpdate` forces a pipeline rebuild, since
+ * wireframe switches the GPU primitive topology from triangles to lines.
+ * A script that swaps materials at runtime should pass all of them (e.g.
+ * minimal-surface's two), so whichever is live follows the checkbox.
+ *
+ * HTML contract: `<input type="checkbox" id="wireframe-checkbox">` inside
+ * the Control Panel's "Display" `.selector-group`.
+ *
+ * @param input - The target `<input type="checkbox">`
+ * @param materials - The materials to toggle. Untyped (`any`): three ships
+ *   no types for three/webgpu (see types/three-shims.d.ts).
+ * @returns A cleanup function to remove all event listeners
+ */
+export function initializeWireframeToggle(input: HTMLInputElement | null, materials: any[]): () => void {
+    return initializeCheckbox(input, (checked) => {
+        for (const material of materials) {
+            material.wireframe = checked;
+            material.needsUpdate = true;
+        }
+    });
+}
+

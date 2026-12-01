@@ -1,11 +1,11 @@
 import * as THREE from "three/webgpu"
 import { attribute, color, float, mix, smoothstep, uniform, Fn, cos, clamp, abs, exp,
-    fract, fwidth, min, uniformArray, Loop, If, positionLocal, positionWorld, length, vec4, output } from "three/tsl"
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
+    fract, fwidth, min, uniformArray, Loop, If, positionLocal } from "three/tsl"
 import { Engine } from "../../utils/engine-utils.js"
 import { createArcballControls } from "../../utils/arcball-utils.js"
 import { loadObjAsset, loadLinearAlgebraLib, loadHeatMethodLib } from "../../utils/asset-loader.js"
-import { initializeRadioGroup } from "../../utils/controls-utils.js"
+import { initializeRadioGroup, initializeWireframeToggle } from "../../utils/controls-utils.js"
+import { loadEnvironmentHdr } from "../../utils/staging-utils.js"
 import { createColormap, gradientColormap, viridisColormap } from "../../utils/colormap-utils.js"
 
 const MESH_PATH = 'assets/cat.obj';
@@ -25,44 +25,18 @@ const HEATED_METAL = gradientColormap([
 const { colormap, setColormap } = createColormap(HEATED_METAL);
 const WAVE_DURATION = 5; // seconds for the wavefront to cross the whole mesh
 const TAP_THRESHOLD_PX = 6; // pointerdown->pointerup movement below this counts as a tap, not a drag
-// Same bright studio gray as minimal-surface.ts, so the cat reads against
-// the background instead of disappearing into black.
-const BACKGROUND_COLOR = 0x6d7582;
-// Ground disc, same as minimal-surface.ts's: a step darker than the
-// background, fading into it toward the rim. loadObjAsset() normalizes the
-// cat into the unit sphere, so y = -1 sits just below it.
-const FLOOR_COLOR = 0x202327;
-const FLOOR_Y = -1.0;
-// The fade is complete before the geometry ends, so orbiting never shows an edge.
-const FLOOR_RADIUS = 12.5;
-const FLOOR_FADE_START = 8;
-const FLOOR_FADE_END = 12;
 
 async function init() {
     const engine = await new Engine().init('heat-method-container', {
         cameraPosition: [0, 0, 1.6],
-        backgroundColor: BACKGROUND_COLOR,
+        toneMapping: THREE.ACESFilmicToneMapping,
     });
     const { renderer, camera, scene } = engine;
 
-    // Lighting — minimal-surface.ts's rig: an even hemisphere light plus a
-    // baked environment map, no directional key light. The cat is fully
-    // metallic (metalnessNode = 1 below), and a metal has no diffuse term:
-    // everything it shows is reflected, so with no environment it reflects
-    // black. The RoomEnvironment's light panels give it something to mirror,
-    // tinted by the colormap colorNode. This only affects lighting; the
-    // visible background stays solid gray.
-    const sky_light = new THREE.HemisphereLight(0xffffff, 0x8d8a85, 0.5);
-    scene.add(sky_light);
-
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
-    scene.environment = pmrem.fromScene(room, 0.04).texture;
-    room.dispose();
-    pmrem.dispose();
-
-    // Not hit by tap-to-pick: pickSourceVertex() raycasts only the cat.
-    scene.add(createFloor());
+    // HDR environment (utils/staging-utils.ts). The cat is fully metallic
+    // (metalnessNode = 1 below), and a metal has no diffuse term: what it
+    // shows is the reflected environment, tinted by the colormap colorNode.
+    loadEnvironmentHdr(scene);
 
     // Load the mesh — gpMesh/gpGeometry are the vendored halfedge structures
     // the heat method actually runs on; threeMesh is what gets rendered,
@@ -89,7 +63,7 @@ async function init() {
     const { isolineNode, setSourceDots } = createHeatFlowMaterialIsolines(waveMaxDistance, threeMesh.geometry.attributes.position);
     const material = new THREE.MeshStandardNodeMaterial();
     // colorNode is set by the mode radio group below (its HTML-checked option).
-    material.roughnessNode = float(0.1);
+    material.roughnessNode = float(0.3);
     material.metalnessNode = float(1.0);
     threeMesh.material = material;
     
@@ -251,15 +225,18 @@ async function init() {
         if (sources.size > 0) diffuseFrom(sources); else stopWave();
     });
 
-    // Arcball drag-to-orbit — always on for this demo (see CLAUDE.md's
-    // standing controls preference for why ArcballControls over
-    // OrbitControls). min/maxDistance sized for the cat's unit bounding
-    // radius (loadObjAsset normalizes positions to it by default).
+    // Arcball drag-to-orbit, always on. ArcballControls, not OrbitControls:
+    // it has no fixed up-axis, so it doesn't fight an arbitrarily oriented mesh.
+    // min/maxDistance are sized for the cat's unit bounding radius
+    // (loadObjAsset normalizes positions to it by default).
     const controls = createArcballControls(camera, renderer.domElement, scene, {
         minDistance: 1.3,
         maxDistance: 8,
         enabled: true,
     });
+
+    // Wireframe toggle — the Control Panel's standard Display checkbox.
+    initializeWireframeToggle(document.getElementById('wireframe-checkbox') as HTMLInputElement | null, [material]);
 
     // Animation loop: drive the camera, and while a wave is active, grow
     // waveRadius from 0 up to the source's farthest distance over
@@ -268,28 +245,6 @@ async function init() {
         if (controls.enabled) controls.update();
         animateWave();
     });
-}
-
-// A gray ground disc under the cat — a copy of minimal-surface.ts's
-// createFloor(). The rim fades into the background in outputNode: `output`
-// is the fully lit floor color, and mixing it toward BACKGROUND_COLOR (both
-// in linear working space, like scene.background) makes the horizon
-// seamless at any zoom.
-function createFloor() {
-    const geometry = new THREE.CircleGeometry(FLOOR_RADIUS, 64);
-    geometry.rotateX(-Math.PI / 2);
-
-    const material = new THREE.MeshStandardNodeMaterial({
-        color: FLOOR_COLOR,
-        roughness: 0.9,
-        metalness: 0.0,
-    });
-    const fade = smoothstep(FLOOR_FADE_START, FLOOR_FADE_END, length(positionWorld.xz));
-    material.outputNode = vec4(mix(output.rgb, color(BACKGROUND_COLOR), fade), output.a);
-
-    const floor = new THREE.Mesh(geometry, material);
-    floor.position.y = FLOOR_Y;
-    return floor;
 }
 
 function createHeatFlowMaterialRing() {
@@ -453,4 +408,4 @@ function createHeatFlowMaterialIsolines(maxDistance: any, position: any) {
 
 
 
-init();
+init().catch((err) => console.error('[heat-method] init() failed:', err));
